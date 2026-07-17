@@ -1,54 +1,60 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  Platform,
 } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
+import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useColors } from '@/hooks/useColors';
 import { useApp, ScheduledTask } from '@/context/AppContext';
 import AlarmModal from '@/components/AlarmModal';
 
-// ── Progress Ring ─────────────────────────────────────────────────────────────
+// ── Ring ──────────────────────────────────────────────────────────────────────
 
 function ProgressRing({
   progress,
-  size = 220,
-  strokeWidth = 14,
+  size,
+  stroke,
   color,
-  bg,
+  trackColor,
 }: {
   progress: number;
-  size?: number;
-  strokeWidth?: number;
+  size: number;
+  stroke: number;
   color: string;
-  bg: string;
+  trackColor: string;
 }) {
-  const r = (size - strokeWidth) / 2;
+  const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - Math.min(1, Math.max(0, progress)));
+  const offset = circ * (1 - Math.max(0, Math.min(1, progress)));
   const cx = size / 2;
-  const cy = size / 2;
   return (
     <Svg width={size} height={size}>
-      <Circle cx={cx} cy={cy} r={r} stroke={bg} strokeWidth={strokeWidth} fill="none" />
+      <Defs>
+        <SvgGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={color} stopOpacity="1" />
+          <Stop offset="1" stopColor={color} stopOpacity="0.5" />
+        </SvgGradient>
+      </Defs>
+      <Circle cx={cx} cy={cx} r={r} stroke={trackColor} strokeWidth={stroke} fill="none" />
       <Circle
-        cx={cx} cy={cy} r={r}
-        stroke={color}
-        strokeWidth={strokeWidth}
+        cx={cx}
+        cy={cx}
+        r={r}
+        stroke="url(#ring)"
+        strokeWidth={stroke}
         fill="none"
         strokeDasharray={circ}
         strokeDashoffset={offset}
         strokeLinecap="round"
         rotation="-90"
-        origin={`${cx},${cy}`}
+        origin={`${cx},${cx}`}
       />
     </Svg>
   );
@@ -56,23 +62,21 @@ function ProgressRing({
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function padZ(n: number) { return String(n).padStart(2, '0'); }
-
-function formatSeconds(s: number) {
-  const total = Math.max(0, s);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const sec = total % 60;
-  return h > 0 ? `${padZ(h)}:${padZ(m)}:${padZ(sec)}` : `${padZ(m)}:${padZ(sec)}`;
+function pad(n: number) { return String(n).padStart(2, '0'); }
+function toHHMM(totalSec: number) {
+  const s = Math.max(0, totalSec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
 }
-
-function minutesToTimeStr(minutes: number): string {
-  const m = ((minutes % 1440) + 1440) % 1440;
+function timeLabel(mins: number) {
+  const m = ((mins % 1440) + 1440) % 1440;
   const h = Math.floor(m / 60);
   const min = m % 60;
-  const ampm = h < 12 ? 'AM' : 'PM';
-  const displayH = h % 12 === 0 ? 12 : h % 12;
-  return `${displayH}:${String(min).padStart(2, '0')} ${ampm}`;
+  const ap = h < 12 ? 'AM' : 'PM';
+  const dh = h % 12 === 0 ? 12 : h % 12;
+  return `${dh}:${pad(min)} ${ap}`;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -84,53 +88,43 @@ export default function NowScreen() {
 
   const [now, setNow] = useState(new Date());
   const [alarmState, setAlarmState] = useState<{ taskId: string; taskName: string } | null>(null);
-  const alarmFiredRef = useRef<Set<string>>(new Set());
+  const firedRef = useRef<Set<string>>(new Set());
+  const prevIdRef = useRef<string | null>(null);
 
-  // Live clock tick
   useEffect(() => {
-    const interval = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(interval);
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
   }, []);
 
-  // Current time in seconds since midnight, adjusted for day plan
-  const adjustedNowSec = useMemo(() => {
-    const dayStartSec = (dayStartHour * 60 + dayStartMinute) * 60;
-    const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
-    return nowSec < dayStartSec ? nowSec + 86400 : nowSec;
+  // Adjust to plan-day seconds
+  const nowSec = useMemo(() => {
+    const dayStart = (dayStartHour * 60 + dayStartMinute) * 60;
+    const s = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    return s < dayStart ? s + 86400 : s;
   }, [now, dayStartHour, dayStartMinute]);
 
-  // Find current task index
-  const currentIdx = useMemo(() => {
-    return scheduledTasks.findIndex(
-      (t) => adjustedNowSec >= t.startMinutes * 60 && adjustedNowSec < t.endMinutes * 60,
-    );
-  }, [scheduledTasks, adjustedNowSec]);
+  const currentIdx = useMemo(
+    () => scheduledTasks.findIndex((t) => nowSec >= t.startMinutes * 60 && nowSec < t.endMinutes * 60),
+    [scheduledTasks, nowSec],
+  );
 
   const currentTask: ScheduledTask | null = currentIdx >= 0 ? scheduledTasks[currentIdx] : null;
   const nextTask: ScheduledTask | null =
-    currentIdx >= 0 && currentIdx < scheduledTasks.length - 1
-      ? scheduledTasks[currentIdx + 1]
-      : null;
+    currentIdx >= 0 && currentIdx + 1 < scheduledTasks.length ? scheduledTasks[currentIdx + 1] : null;
 
-  const remainingSeconds = currentTask
-    ? currentTask.endMinutes * 60 - adjustedNowSec
-    : 0;
+  const remainSec = currentTask ? currentTask.endMinutes * 60 - nowSec : 0;
+  const totalSec = currentTask ? currentTask.durationMinutes * 60 : 1;
+  const progress = Math.min(1, Math.max(0, (totalSec - remainSec) / totalSec));
 
-  const totalTaskSeconds = currentTask ? currentTask.durationMinutes * 60 : 1;
-  const elapsedSeconds = totalTaskSeconds - remainingSeconds;
-  const progress = Math.min(1, Math.max(0, elapsedSeconds / totalTaskSeconds));
-
-  // Alarm trigger: detect task boundary
-  const prevIdRef = useRef<string | null>(null);
+  // Alarm on task transition
   useEffect(() => {
-    // When we transition away from a task that had alarm enabled
-    const prevId = prevIdRef.current;
     const currId = currentTask?.id ?? null;
+    const prevId = prevIdRef.current;
     if (prevId && prevId !== currId) {
-      const prevTask = scheduledTasks.find((t) => t.id === prevId);
-      if (prevTask?.alarmEnabled && !alarmFiredRef.current.has(prevId)) {
-        alarmFiredRef.current.add(prevId);
-        setAlarmState({ taskId: prevId, taskName: prevTask.name });
+      const prev = scheduledTasks.find((t) => t.id === prevId);
+      if (prev?.alarmEnabled && !firedRef.current.has(prevId)) {
+        firedRef.current.add(prevId);
+        setAlarmState({ taskId: prevId, taskName: prev.name });
       }
     }
     prevIdRef.current = currId;
@@ -141,157 +135,162 @@ export default function NowScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }, []);
 
-  const handleAlarmMoreTime = useCallback(
-    (extra: number) => {
-      if (!alarmState) return;
-      // Add time to the task
-      addTimeOverride(alarmState.taskId, extra);
-      // Shorten last task (sleep) by same amount
-      const lastTask = scheduledTasks[scheduledTasks.length - 1];
-      if (lastTask && lastTask.id !== alarmState.taskId) {
-        addTimeOverride(lastTask.id, -extra);
-      }
-      setAlarmState(null);
-    },
-    [alarmState, scheduledTasks, addTimeOverride],
-  );
+  const handleAlarmMore = useCallback((extra: number) => {
+    if (!alarmState) return;
+    addTimeOverride(alarmState.taskId, extra);
+    const last = scheduledTasks[scheduledTasks.length - 1];
+    if (last && last.id !== alarmState.taskId) addTimeOverride(last.id, -extra);
+    setAlarmState(null);
+  }, [alarmState, scheduledTasks, addTimeOverride]);
 
   const handleFinishEarly = useCallback(() => {
-    if (!currentTask || remainingSeconds <= 0) return;
+    if (!currentTask || remainSec <= 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const leftoverMins = Math.ceil(remainingSeconds / 60);
-    // Add leftover to a random break task after current
-    const breakTasks = scheduledTasks.slice(currentIdx + 1).filter((t) => t.isBreak);
-    if (breakTasks.length > 0) {
-      const pick = breakTasks[Math.floor(Math.random() * breakTasks.length)];
-      addTimeOverride(pick.id, leftoverMins);
-    }
-    // Shorten current task so it ends now
-    addTimeOverride(currentTask.id, -leftoverMins);
-    alarmFiredRef.current.add(currentTask.id);
-  }, [currentTask, currentIdx, remainingSeconds, scheduledTasks, addTimeOverride]);
+    const leftover = Math.ceil(remainSec / 60);
+    const breaks = scheduledTasks.slice(currentIdx + 1).filter((t) => t.isBreak);
+    if (breaks.length) addTimeOverride(breaks[Math.floor(Math.random() * breaks.length)].id, leftover);
+    addTimeOverride(currentTask.id, -leftover);
+    firedRef.current.add(currentTask.id);
+  }, [currentTask, currentIdx, remainSec, scheduledTasks, addTimeOverride]);
 
-  const handleNeedMoreTime = useCallback(
-    (extra: number) => {
-      if (!currentTask) return;
-      addTimeOverride(currentTask.id, extra);
-      const lastTask = scheduledTasks[scheduledTasks.length - 1];
-      if (lastTask && lastTask.id !== currentTask.id) {
-        addTimeOverride(lastTask.id, -extra);
-      }
-    },
-    [currentTask, scheduledTasks, addTimeOverride],
-  );
+  const handleMoreTime = useCallback((extra: number) => {
+    if (!currentTask) return;
+    addTimeOverride(currentTask.id, extra);
+    const last = scheduledTasks[scheduledTasks.length - 1];
+    if (last && last.id !== currentTask.id) addTimeOverride(last.id, -extra);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, [currentTask, scheduledTasks, addTimeOverride]);
 
-  const accentColor = currentTask?.isBreak ? colors.breakColor : colors.taskColor;
-  const ringBg = colors.border;
+  // Clock display
+  const h = now.getHours();
+  const m = now.getMinutes();
+  const s = now.getSeconds();
+  const ap = h < 12 ? 'AM' : 'PM';
+  const dh = h % 12 === 0 ? 12 : h % 12;
 
-  // Clock string
-  const hours = now.getHours();
-  const mins = now.getMinutes();
-  const secs = now.getSeconds();
-  const ampm = hours < 12 ? 'AM' : 'PM';
-  const displayH = hours % 12 === 0 ? 12 : hours % 12;
-  const clockStr = `${padZ(displayH)}:${padZ(mins)}`;
+  const accent = currentTask?.isBreak ? colors.breakColor : colors.primary;
+  const ringTrack = colors.border;
 
-  const bottomPad = insets.bottom + (Platform.OS === 'web' ? 34 : 0);
+  const RING = 200;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 16, paddingBottom: bottomPad + 100 }]}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 90 },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Big clock */}
-        <View style={styles.clockRow}>
-          <Text style={[styles.clock, { color: colors.foreground }]}>{clockStr}</Text>
-          <Text style={[styles.ampm, { color: colors.mutedForeground }]}>{ampm}</Text>
-          <Text style={[styles.seconds, { color: colors.mutedForeground }]}>{padZ(secs)}</Text>
+        {/* ── Clock ─────────────────────────────────────── */}
+        <View style={styles.clockBlock}>
+          <Text style={[styles.clockMain, { color: colors.foreground }]}>
+            {pad(dh)}:{pad(m)}
+          </Text>
+          <View style={styles.clockSub}>
+            <Text style={[styles.clockSec, { color: colors.mutedForeground }]}>:{pad(s)}</Text>
+            <View style={[styles.ampmBadge, { backgroundColor: accent + '1A' }]}>
+              <Text style={[styles.ampmText, { color: accent }]}>{ap}</Text>
+            </View>
+          </View>
         </View>
 
-        {/* Progress ring + current task info */}
+        {/* ── Current Task Ring ─────────────────────────── */}
         {currentTask ? (
-          <View style={styles.centerBlock}>
-            <View style={styles.ringContainer}>
+          <View style={styles.taskSection}>
+            {/* Ring + countdown */}
+            <View style={styles.ringWrap}>
               <ProgressRing
                 progress={progress}
-                size={220}
-                strokeWidth={14}
-                color={accentColor}
-                bg={ringBg}
+                size={RING}
+                stroke={12}
+                color={accent}
+                trackColor={ringTrack}
               />
-              <View style={styles.ringContent}>
-                <Text style={[styles.timeLeft, { color: accentColor }]}>
-                  {formatSeconds(remainingSeconds)}
-                </Text>
-                <Text style={[styles.timeLeftLabel, { color: colors.mutedForeground }]}>{t('timeRemaining')}</Text>
+              <View style={styles.ringInner}>
+                <Text style={[styles.ringTime, { color: accent }]}>{toHHMM(remainSec)}</Text>
+                <Text style={[styles.ringLabel, { color: colors.mutedForeground }]}>{t('timeRemaining')}</Text>
               </View>
             </View>
 
-            {/* Task details */}
-            <LinearGradient
-              colors={[colors.card, colors.card]}
-              style={[styles.taskCard, { borderColor: accentColor + '40' }]}
+            {/* Task card */}
+            <View
+              style={[
+                styles.taskCard,
+                { backgroundColor: colors.card, borderColor: accent + '50' },
+              ]}
             >
-              <View style={[styles.taskTypeBar, { backgroundColor: accentColor }]} />
-              <View style={styles.taskCardBody}>
-                <Text style={[styles.taskCardLabel, { color: colors.mutedForeground }]}>{t('currentTask')}</Text>
-                <Text style={[styles.taskCardName, { color: colors.foreground }]}>{currentTask.name}</Text>
+              <View style={[styles.taskBar, { backgroundColor: accent }]} />
+              <View style={styles.taskBody}>
+                <View style={styles.taskHeader}>
+                  <View style={[styles.taskBadge, { backgroundColor: accent + '1A' }]}>
+                    <Text style={[styles.taskBadgeText, { color: accent }]}>
+                      {currentTask.isBreak ? t('breakLabel') : t('taskLabel')}
+                    </Text>
+                  </View>
+                  <Text style={[styles.taskRange, { color: colors.mutedForeground }]}>
+                    {timeLabel(currentTask.startMinutes)} – {timeLabel(currentTask.endMinutes)}
+                  </Text>
+                </View>
+                <Text style={[styles.taskName, { color: colors.foreground }]}>{currentTask.name}</Text>
                 {currentTask.description ? (
-                  <Text style={[styles.taskCardDesc, { color: colors.mutedForeground }]}>{currentTask.description}</Text>
+                  <Text style={[styles.taskDesc, { color: colors.mutedForeground }]}>
+                    {currentTask.description}
+                  </Text>
                 ) : null}
-                <Text style={[styles.taskTime, { color: accentColor }]}>
-                  {minutesToTimeStr(currentTask.startMinutes)} – {minutesToTimeStr(currentTask.endMinutes)}
-                </Text>
               </View>
-            </LinearGradient>
+            </View>
 
-            {/* Action buttons */}
-            <View style={styles.actionsRow}>
+            {/* Actions */}
+            <View style={styles.actions}>
               <TouchableOpacity
                 style={[styles.actionBtn, { backgroundColor: colors.muted }]}
                 onPress={handleFinishEarly}
               >
-                <Ionicons name="flash-outline" size={18} color={colors.mutedForeground} />
-                <Text style={[styles.actionBtnText, { color: colors.mutedForeground }]}>{t('finishEarly')}</Text>
+                <Feather name="zap" size={16} color={colors.mutedForeground} />
+                <Text style={[styles.actionTxt, { color: colors.mutedForeground }]}>{t('finishEarly')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.actionBtn, { backgroundColor: colors.primary }]}
+                style={[styles.actionBtn, { backgroundColor: accent }]}
                 onPress={() => {
-                  alarmFiredRef.current.add(currentTask.id);
+                  firedRef.current.add(currentTask.id);
                   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 }}
               >
-                <Ionicons name="checkmark-circle-outline" size={18} color={colors.primaryForeground} />
-                <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>{t('finishNow')}</Text>
+                <Feather name="check-circle" size={16} color="#fff" />
+                <Text style={[styles.actionTxt, { color: '#fff' }]}>{t('finishNow')}</Text>
               </TouchableOpacity>
             </View>
             <TouchableOpacity
-              style={[styles.moreTimeBtn, { borderColor: colors.border }]}
-              onPress={() => handleNeedMoreTime(15)}
+              style={[styles.moreBtn, { borderColor: colors.border }]}
+              onPress={() => handleMoreTime(15)}
             >
-              <Ionicons name="time-outline" size={16} color={colors.mutedForeground} />
-              <Text style={[styles.moreTimeTxt, { color: colors.mutedForeground }]}>+15 min — {t('needMoreTime')}</Text>
+              <Feather name="clock" size={14} color={colors.mutedForeground} />
+              <Text style={[styles.moreTxt, { color: colors.mutedForeground }]}>
+                +15 min — {t('needMoreTime')}
+              </Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <View style={styles.noTaskBlock}>
-            <Ionicons name="moon-outline" size={56} color={colors.mutedForeground} />
-            <Text style={[styles.noTaskTitle, { color: colors.foreground }]}>{t('nothingNow')}</Text>
-            <Text style={[styles.noTaskSub, { color: colors.mutedForeground }]}>{t('restTime')}</Text>
+          <View style={styles.emptyBlock}>
+            <View style={[styles.emptyIcon, { backgroundColor: colors.muted }]}>
+              <Feather name="moon" size={40} color={colors.mutedForeground} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>{t('nothingNow')}</Text>
+            <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>{t('restTime')}</Text>
           </View>
         )}
 
-        {/* Next task */}
+        {/* ── Next Task ─────────────────────────────────── */}
         {nextTask && (
           <View style={[styles.nextCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Ionicons name="arrow-forward-circle-outline" size={18} color={colors.mutedForeground} />
-            <View style={styles.nextCardText}>
+            <View style={[styles.nextDot, { backgroundColor: nextTask.isBreak ? colors.breakColor : colors.primary }]} />
+            <View style={styles.nextBody}>
               <Text style={[styles.nextLabel, { color: colors.mutedForeground }]}>{t('nextUp')}</Text>
               <Text style={[styles.nextName, { color: colors.foreground }]}>{nextTask.name}</Text>
             </View>
             <Text style={[styles.nextTime, { color: colors.primary }]}>
-              {minutesToTimeStr(nextTask.startMinutes)}
+              {timeLabel(nextTask.startMinutes)}
             </Text>
           </View>
         )}
@@ -301,7 +300,7 @@ export default function NowScreen() {
         visible={!!alarmState}
         taskName={alarmState?.taskName ?? ''}
         onDone={handleAlarmDone}
-        onNeedMoreTime={handleAlarmMoreTime}
+        onNeedMoreTime={handleAlarmMore}
       />
     </View>
   );
@@ -309,41 +308,45 @@ export default function NowScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { paddingHorizontal: 20, gap: 20 },
-  clockRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
-  },
-  clock: { fontSize: 56, fontWeight: '700', letterSpacing: -1 },
-  ampm: { fontSize: 18, fontWeight: '600', paddingBottom: 10 },
-  seconds: { fontSize: 24, fontWeight: '400', paddingBottom: 6 },
-  centerBlock: { alignItems: 'center', gap: 16 },
-  ringContainer: {
-    width: 220,
-    height: 220,
+  scroll: { paddingHorizontal: 20, gap: 18 },
+
+  // Clock
+  clockBlock: { alignItems: 'center', paddingVertical: 12, gap: 4 },
+  clockMain: { fontSize: 76, fontWeight: '800', letterSpacing: -3 },
+  clockSub: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: -4 },
+  clockSec: { fontSize: 26, fontWeight: '300', letterSpacing: -0.5 },
+  ampmBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  ampmText: { fontSize: 15, fontWeight: '700' },
+
+  // Task section
+  taskSection: { gap: 14, alignItems: 'center' },
+  ringWrap: {
+    width: 200,
+    height: 200,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ringContent: { position: 'absolute', alignItems: 'center' },
-  timeLeft: { fontSize: 36, fontWeight: '700' },
-  timeLeftLabel: { fontSize: 12, marginTop: 2 },
+  ringInner: { position: 'absolute', alignItems: 'center', gap: 2 },
+  ringTime: { fontSize: 30, fontWeight: '800', letterSpacing: -1 },
+  ringLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+
   taskCard: {
     width: '100%',
-    borderRadius: 18,
-    borderWidth: 1,
     flexDirection: 'row',
+    borderRadius: 18,
+    borderWidth: 1.5,
     overflow: 'hidden',
   },
-  taskTypeBar: { width: 5 },
-  taskCardBody: { flex: 1, padding: 16, gap: 4 },
-  taskCardLabel: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
-  taskCardName: { fontSize: 20, fontWeight: '700' },
-  taskCardDesc: { fontSize: 13 },
-  taskTime: { fontSize: 13, fontWeight: '600', marginTop: 4 },
-  actionsRow: { flexDirection: 'row', gap: 12, width: '100%' },
+  taskBar: { width: 5 },
+  taskBody: { flex: 1, padding: 16, gap: 6 },
+  taskHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  taskBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  taskBadgeText: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  taskRange: { fontSize: 12 },
+  taskName: { fontSize: 20, fontWeight: '700' },
+  taskDesc: { fontSize: 13, lineHeight: 18 },
+
+  actions: { flexDirection: 'row', gap: 12, width: '100%' },
   actionBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -351,22 +354,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 14,
     borderRadius: 14,
-    gap: 6,
+    gap: 7,
   },
-  actionBtnText: { fontSize: 14, fontWeight: '600' },
-  moreTimeBtn: {
+  actionTxt: { fontSize: 14, fontWeight: '600' },
+  moreBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 10,
+    gap: 7,
+    paddingVertical: 11,
     paddingHorizontal: 20,
     borderRadius: 12,
     borderWidth: 1,
   },
-  moreTimeTxt: { fontSize: 13 },
-  noTaskBlock: { alignItems: 'center', paddingVertical: 48, gap: 12 },
-  noTaskTitle: { fontSize: 24, fontWeight: '700' },
-  noTaskSub: { fontSize: 15 },
+  moreTxt: { fontSize: 13 },
+
+  // Empty
+  emptyBlock: { alignItems: 'center', paddingVertical: 48, gap: 16 },
+  emptyIcon: {
+    width: 100,
+    height: 100,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: { fontSize: 22, fontWeight: '700' },
+  emptySub: { fontSize: 15 },
+
+  // Next
   nextCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -375,8 +389,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 12,
   },
-  nextCardText: { flex: 1 },
-  nextLabel: { fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 },
-  nextName: { fontSize: 15, fontWeight: '600' },
+  nextDot: { width: 10, height: 10, borderRadius: 5 },
+  nextBody: { flex: 1 },
+  nextLabel: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
+  nextName: { fontSize: 15, fontWeight: '600', marginTop: 2 },
   nextTime: { fontSize: 14, fontWeight: '700' },
 });

@@ -8,6 +8,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useColorScheme,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -15,38 +16,43 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
+  withSpring,
   Easing,
 } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useApp } from '@/context/AppContext';
+import { useColors } from '@/hooks/useColors';
 
-// ── Wheel Picker ─────────────────────────────────────────────────────────────
+// ── Drum Wheel Picker ─────────────────────────────────────────────────────────
 
-const ITEM_H = 52;
+const ITEM_H = 54;
 
 function WheelPicker({
   items,
   selectedIdx,
   onSelect,
-  width = 90,
+  width = 88,
 }: {
   items: string[];
   selectedIdx: number;
   onSelect: (i: number) => void;
   width?: number;
 }) {
+  const colors = useColors();
   const [idx, setIdx] = useState(selectedIdx);
   const scrollRef = useRef<ScrollView>(null);
 
   return (
     <View style={{ width, height: ITEM_H * 3, overflow: 'hidden' }}>
-      {/* Selection highlight */}
+      {/* Highlight band */}
       <View
-        style={[styles.wheelHighlight]}
-        pointerEvents="none"
+        style={[
+          styles.wheelBand,
+          { borderColor: colors.primary + '60', pointerEvents: 'none' },
+        ]}
       />
       <ScrollView
         ref={scrollRef}
@@ -68,9 +74,10 @@ function WheelPicker({
           <View key={i} style={{ height: ITEM_H, justifyContent: 'center', alignItems: 'center' }}>
             <Text
               style={{
-                color: i === idx ? '#00BFA5' : 'rgba(241,245,249,0.3)',
-                fontSize: i === idx ? 24 : 16,
+                color: i === idx ? colors.primary : colors.mutedForeground,
+                fontSize: i === idx ? 22 : 15,
                 fontWeight: i === idx ? '700' : '400',
+                opacity: Math.abs(i - idx) > 1 ? 0.35 : 1,
               }}
             >
               {item}
@@ -82,16 +89,25 @@ function WheelPicker({
   );
 }
 
-// ── Date Data ─────────────────────────────────────────────────────────────────
+// ── Data ──────────────────────────────────────────────────────────────────────
 
 const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const currentYear = new Date().getFullYear();
-const YEARS = Array.from({ length: 100 }, (_, i) => String(currentYear - i));
+const YEARS = Array.from({ length: 80 }, (_, i) => String(currentYear - 10 - i));
 
-// ── Main Component ────────────────────────────────────────────────────────────
+const SLIDES = [
+  { icon: 'user', color: '#00BFA5', lightColor: '#009688' },
+  { icon: 'calendar', color: '#FFB300', lightColor: '#E07B00' },
+  { icon: 'star', color: '#818CF8', lightColor: '#6366F1' },
+];
+
+// ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function OnboardingScreen() {
+  const colors = useColors();
+  const scheme = useColorScheme();
+  const isDark = scheme === 'dark';
   const { setProfile, t } = useApp();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -100,87 +116,100 @@ export default function OnboardingScreen() {
   const [name, setName] = useState('');
   const [day, setDay] = useState(0);
   const [month, setMonth] = useState(0);
-  const [year, setYear] = useState(20); // ~20 years ago default
+  const [year, setYear] = useState(10);
   const [goal, setGoal] = useState('');
 
-  // Slide animation
-  const translateX = useSharedValue(0);
+  const opacity = useSharedValue(1);
+  const translateY = useSharedValue(0);
+
   const slideStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }],
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
   }));
+
+  function animateTransition(cb: () => void) {
+    opacity.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.ease) }, () => {
+      translateY.value = 20;
+      cb();
+      opacity.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.ease) });
+      translateY.value = withSpring(0, { damping: 16, stiffness: 200 });
+    });
+  }
 
   function goNext() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    translateX.value = withTiming(-40, { duration: 200, easing: Easing.out(Easing.ease) }, () => {
-      translateX.value = 40;
-      translateX.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.ease) });
-    });
-    setSlide((s) => s + 1);
+    animateTransition(() => setSlide((s) => s + 1));
     Keyboard.dismiss();
   }
 
   function handleDone() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const dayNum = day + 1;
-    const monthNum = month + 1;
-    const yearNum = parseInt(YEARS[year], 10);
-    const birthDate = `${yearNum}-${String(monthNum).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+    const birthDate = `${parseInt(YEARS[year], 10)}-${String(month + 1).padStart(2, '0')}-${String(day + 1).padStart(2, '0')}`;
     setProfile({ name: name.trim() || 'Friend', birthDate, goal: goal.trim() });
     router.replace('/(tabs)/');
   }
 
-  const isLastSlide = slide === 2;
   const canProceed = slide === 0 ? name.trim().length > 0 : slide === 2 ? goal.trim().length > 0 : true;
+  const isLast = slide === 2;
+  const slideInfo = SLIDES[slide];
+  const accentColor = isDark ? slideInfo.color : slideInfo.lightColor;
+
+  const gradColors: [string, string, string] = isDark
+    ? ['#07111F', '#0C1E38', '#071828']
+    : ['#F4F7FC', '#EBF5FF', '#F0F4FF'];
 
   return (
-    <LinearGradient
-      colors={['#080D1A', '#0D1B35', '#091428']}
-      style={{ flex: 1 }}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-    >
-      {/* Stars */}
-      {[...Array(14)].map((_, i) => (
-        <View
-          key={i}
-          style={[
-            styles.star,
-            {
-              top: `${(i * 19 + 7) % 80}%`,
-              left: `${(i * 27 + 5) % 92}%`,
-              opacity: 0.15 + (i % 4) * 0.08,
-              width: i % 4 === 0 ? 3 : 2,
-              height: i % 4 === 0 ? 3 : 2,
-            },
-          ]}
-        />
-      ))}
+    <LinearGradient colors={gradColors} style={styles.root} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+      {/* Decorative blob */}
+      <View style={[styles.blob, { backgroundColor: accentColor + '18' }]} />
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.container, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
-          {/* Progress dots */}
-          <View style={styles.dots}>
+        <View
+          style={[
+            styles.container,
+            { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 28 },
+          ]}
+        >
+          {/* Progress */}
+          <View style={styles.progress}>
             {[0, 1, 2].map((i) => (
               <View
                 key={i}
-                style={[styles.dot, i === slide && styles.dotActive, i < slide && styles.dotDone]}
+                style={[
+                  styles.progressDot,
+                  {
+                    backgroundColor:
+                      i === slide ? accentColor : i < slide ? accentColor + '50' : colors.border,
+                    width: i === slide ? 28 : 8,
+                  },
+                ]}
               />
             ))}
           </View>
 
-          <Animated.View style={[styles.slideContainer, slideStyle]}>
-            {/* Slide 1: Name */}
+          {/* Slide content */}
+          <Animated.View style={[styles.slideWrap, slideStyle]}>
+            {/* Icon */}
+            <View style={[styles.iconCircle, { backgroundColor: accentColor + '18', borderColor: accentColor + '35' }]}>
+              <Feather name={slideInfo.icon as any} size={40} color={accentColor} />
+            </View>
+
+            {/* Slide 0: Name */}
             {slide === 0 && (
-              <View style={styles.slide}>
-                <View style={[styles.iconCircle, { backgroundColor: 'rgba(0,191,165,0.12)' }]}>
-                  <Ionicons name="person-outline" size={44} color="#00BFA5" />
-                </View>
-                <Text style={styles.slideTitle}>{t('whatsYourName')}</Text>
-                <Text style={styles.slideSubtitle}>{t('nameSubtitle')}</Text>
+              <View style={styles.slideBody}>
+                <Text style={[styles.slideTitle, { color: colors.foreground }]}>{t('whatsYourName')}</Text>
+                <Text style={[styles.slideSub, { color: colors.mutedForeground }]}>{t('nameSubtitle')}</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: name ? accentColor + '60' : colors.border,
+                      color: colors.foreground,
+                    },
+                  ]}
                   placeholder={t('namePlaceholder')}
-                  placeholderTextColor="rgba(241,245,249,0.3)"
+                  placeholderTextColor={colors.mutedForeground}
                   value={name}
                   onChangeText={setName}
                   autoFocus
@@ -191,49 +220,47 @@ export default function OnboardingScreen() {
               </View>
             )}
 
-            {/* Slide 2: Birthday */}
+            {/* Slide 1: Birthday */}
             {slide === 1 && (
-              <View style={styles.slide}>
-                <View style={[styles.iconCircle, { backgroundColor: 'rgba(255,179,0,0.12)' }]}>
-                  <Ionicons name="calendar-outline" size={44} color="#FFB300" />
-                </View>
-                <Text style={styles.slideTitle}>{t('whenWereBorn')}</Text>
-                <Text style={styles.slideSubtitle}>{t('birthdaySubtitle')}</Text>
-
-                <View style={styles.wheelRow}>
-                  {/* Day */}
-                  <View style={styles.wheelGroup}>
-                    <Text style={styles.wheelLabel}>Day</Text>
-                    <WheelPicker items={DAYS} selectedIdx={day} onSelect={setDay} width={76} />
+              <View style={styles.slideBody}>
+                <Text style={[styles.slideTitle, { color: colors.foreground }]}>{t('whenWereBorn')}</Text>
+                <Text style={[styles.slideSub, { color: colors.mutedForeground }]}>{t('birthdaySubtitle')}</Text>
+                <View style={[styles.wheelContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <View style={styles.wheelCol}>
+                    <Text style={[styles.wheelLabel, { color: colors.mutedForeground }]}>Day</Text>
+                    <WheelPicker items={DAYS} selectedIdx={day} onSelect={setDay} width={72} />
                   </View>
-                  <View style={styles.wheelDivider} />
-                  {/* Month */}
-                  <View style={styles.wheelGroup}>
-                    <Text style={styles.wheelLabel}>Month</Text>
-                    <WheelPicker items={MONTHS} selectedIdx={month} onSelect={setMonth} width={82} />
+                  <View style={[styles.wheelSep, { backgroundColor: colors.border }]} />
+                  <View style={styles.wheelCol}>
+                    <Text style={[styles.wheelLabel, { color: colors.mutedForeground }]}>Month</Text>
+                    <WheelPicker items={MONTHS} selectedIdx={month} onSelect={setMonth} width={88} />
                   </View>
-                  <View style={styles.wheelDivider} />
-                  {/* Year */}
-                  <View style={styles.wheelGroup}>
-                    <Text style={styles.wheelLabel}>Year</Text>
-                    <WheelPicker items={YEARS} selectedIdx={year} onSelect={setYear} width={84} />
+                  <View style={[styles.wheelSep, { backgroundColor: colors.border }]} />
+                  <View style={styles.wheelCol}>
+                    <Text style={[styles.wheelLabel, { color: colors.mutedForeground }]}>Year</Text>
+                    <WheelPicker items={YEARS} selectedIdx={year} onSelect={setYear} width={80} />
                   </View>
                 </View>
               </View>
             )}
 
-            {/* Slide 3: Goal */}
+            {/* Slide 2: Goal */}
             {slide === 2 && (
-              <View style={styles.slide}>
-                <View style={[styles.iconCircle, { backgroundColor: 'rgba(99,102,241,0.12)' }]}>
-                  <Ionicons name="star-outline" size={44} color="#6366F1" />
-                </View>
-                <Text style={styles.slideTitle}>{t('yourGoal')}</Text>
-                <Text style={styles.slideSubtitle}>{t('goalSubtitle')}</Text>
+              <View style={styles.slideBody}>
+                <Text style={[styles.slideTitle, { color: colors.foreground }]}>{t('yourGoal')}</Text>
+                <Text style={[styles.slideSub, { color: colors.mutedForeground }]}>{t('goalSubtitle')}</Text>
                 <TextInput
-                  style={[styles.input, styles.inputGoal]}
+                  style={[
+                    styles.input,
+                    styles.inputMulti,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: goal ? accentColor + '60' : colors.border,
+                      color: colors.foreground,
+                    },
+                  ]}
                   placeholder={t('goalPlaceholder')}
-                  placeholderTextColor="rgba(241,245,249,0.3)"
+                  placeholderTextColor={colors.mutedForeground}
                   value={goal}
                   onChangeText={setGoal}
                   multiline
@@ -244,22 +271,27 @@ export default function OnboardingScreen() {
             )}
           </Animated.View>
 
-          {/* CTA Button */}
+          {/* CTA */}
           <TouchableOpacity
-            style={[styles.cta, !canProceed && styles.ctaDisabled]}
-            onPress={isLastSlide ? handleDone : goNext}
+            style={[
+              styles.cta,
+              {
+                backgroundColor: canProceed ? accentColor : colors.muted,
+                opacity: canProceed ? 1 : 0.7,
+              },
+            ]}
+            onPress={isLast ? handleDone : goNext}
             disabled={!canProceed}
-            activeOpacity={0.8}
+            activeOpacity={0.82}
           >
-            <LinearGradient
-              colors={canProceed ? ['#00BFA5', '#007A6B'] : ['#2D3748', '#2D3748']}
-              style={styles.ctaGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-            >
-              <Text style={styles.ctaText}>{isLastSlide ? t('letsGo') : t('next')}</Text>
-              <Ionicons name={isLastSlide ? 'rocket-outline' : 'arrow-forward'} size={20} color="#fff" />
-            </LinearGradient>
+            <Text style={[styles.ctaText, { color: canProceed ? '#fff' : colors.mutedForeground }]}>
+              {isLast ? t('letsGo') : t('next')}
+            </Text>
+            <Feather
+              name={isLast ? 'zap' : 'arrow-right'}
+              size={20}
+              color={canProceed ? '#fff' : colors.mutedForeground}
+            />
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -268,142 +300,115 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
+  blob: {
+    position: 'absolute',
+    width: 360,
+    height: 360,
+    borderRadius: 180,
+    top: -120,
+    right: -100,
+  },
   container: {
     flex: 1,
     paddingHorizontal: 24,
     justifyContent: 'space-between',
   },
-  star: {
-    position: 'absolute',
-    borderRadius: 99,
-    backgroundColor: '#fff',
-  },
-  dots: {
+  progress: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingTop: 8,
+    gap: 6,
   },
-  dot: {
-    width: 8,
+  progressDot: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.15)',
   },
-  dotActive: {
-    width: 24,
-    backgroundColor: '#00BFA5',
-  },
-  dotDone: {
-    backgroundColor: 'rgba(0,191,165,0.4)',
-  },
-  slideContainer: {
+  slideWrap: {
     flex: 1,
-    justifyContent: 'center',
-  },
-  slide: {
     alignItems: 'center',
-    gap: 16,
+    justifyContent: 'center',
+    gap: 0,
+    paddingVertical: 24,
   },
   iconCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    width: 96,
+    height: 96,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    borderWidth: 1.5,
+    marginBottom: 28,
+  },
+  slideBody: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 12,
   },
   slideTitle: {
     fontSize: 28,
-    fontWeight: '700',
-    color: '#F1F5F9',
+    fontWeight: '800',
     textAlign: 'center',
+    letterSpacing: -0.5,
   },
-  slideSubtitle: {
+  slideSub: {
     fontSize: 15,
-    color: 'rgba(241,245,249,0.5)',
     textAlign: 'center',
-    paddingHorizontal: 16,
+    lineHeight: 22,
+    paddingHorizontal: 8,
   },
   input: {
     width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(0,191,165,0.25)',
     borderRadius: 16,
+    borderWidth: 1.5,
     padding: 18,
     fontSize: 20,
-    color: '#F1F5F9',
     fontWeight: '600',
     marginTop: 8,
     textAlign: 'center',
   },
-  inputGoal: {
+  inputMulti: {
+    height: 100,
     fontSize: 16,
     fontWeight: '400',
-    height: 100,
     textAlignVertical: 'top',
     textAlign: 'left',
   },
-  wheelRow: {
+  wheelContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
     borderRadius: 20,
-    padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    marginTop: 8,
-    gap: 4,
+    padding: 12,
+    marginTop: 12,
+    gap: 0,
   },
-  wheelGroup: {
-    alignItems: 'center',
-    gap: 6,
-  },
+  wheelCol: { alignItems: 'center', gap: 4 },
   wheelLabel: {
-    fontSize: 11,
-    color: 'rgba(241,245,249,0.4)',
-    fontWeight: '600',
-    letterSpacing: 0.5,
+    fontSize: 10,
+    fontWeight: '700',
     textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
-  wheelHighlight: {
+  wheelSep: { width: 1, height: ITEM_H * 2.4, marginHorizontal: 4, borderRadius: 1 },
+  wheelBand: {
     position: 'absolute',
-    left: 6,
-    right: 6,
+    left: 8,
+    right: 8,
     top: ITEM_H,
     height: ITEM_H,
     borderTopWidth: 1.5,
     borderBottomWidth: 1.5,
-    borderColor: 'rgba(0,191,165,0.4)',
     borderRadius: 8,
     zIndex: 10,
   },
-  wheelDivider: {
-    width: 1,
-    height: ITEM_H * 2,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    marginHorizontal: 4,
-    alignSelf: 'center',
-  },
   cta: {
-    borderRadius: 18,
-    overflow: 'hidden',
-    marginTop: 16,
-  },
-  ctaDisabled: {
-    opacity: 0.5,
-  },
-  ctaGradient: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 18,
     gap: 10,
+    paddingVertical: 18,
+    borderRadius: 18,
   },
-  ctaText: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#fff',
-  },
+  ctaText: { fontSize: 17, fontWeight: '700' },
 });
