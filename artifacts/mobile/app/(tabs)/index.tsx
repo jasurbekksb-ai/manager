@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -30,7 +29,6 @@ function getCountdown(birthDate: string) {
     days: Math.floor((s % (30 * 86400)) / 86400),
     hours: Math.floor((s % 86400) / 3600),
     minutes: Math.floor((s % 3600) / 60),
-    seconds: s % 60,
   };
 }
 
@@ -42,7 +40,7 @@ function getAge(birthDate: string) {
   return age;
 }
 
-// ── Countdown Unit ─────────────────────────────────────────────────────────────
+// ── Countdown Unit ────────────────────────────────────────────────────────────
 
 function Unit({
   value,
@@ -59,9 +57,16 @@ function Unit({
 }) {
   return (
     <View style={styles.unit}>
-      <View style={[styles.unitBox, { backgroundColor: bg }]}>
-        <Text style={[styles.unitValue, { color: accent }]}>{String(value).padStart(2, '0')}</Text>
-      </View>
+      <LinearGradient
+        colors={[bg, accent + '30']}
+        style={styles.unitBox}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      >
+        <Text style={[styles.unitValue, { color: accent }]}>
+          {String(value).padStart(2, '0')}
+        </Text>
+      </LinearGradient>
       <Text style={[styles.unitLabel, { color: textColor }]}>{label}</Text>
     </View>
   );
@@ -79,7 +84,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!profile) return;
     setCd(getCountdown(profile.birthDate));
-    const id = setInterval(() => setCd(getCountdown(profile.birthDate)), 1000);
+    const id = setInterval(() => setCd(getCountdown(profile.birthDate)), 10000);
     return () => clearInterval(id);
   }, [profile?.birthDate]);
 
@@ -102,93 +107,119 @@ export default function HomeScreen() {
       style={[styles.root, { backgroundColor: colors.background }]}
       contentContainerStyle={[
         styles.scroll,
-        { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 90 },
+        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 96 },
       ]}
       showsVerticalScrollIndicator={false}
     >
-      {/* ── Profile card ─────────────────────────────── */}
+      {/* ── Hero profile card ─────────────────────────── */}
       <LinearGradient
-        colors={[colors.primary + '22', colors.card]}
-        style={[styles.profileCard, { borderColor: colors.border }]}
+        colors={[colors.primary + '28', colors.primary + '06']}
+        style={[styles.heroCard, { borderColor: colors.primary + '30' }]}
         start={{ x: 0, y: 0 }}
-        end={{ x: 1.2, y: 1 }}
+        end={{ x: 1.5, y: 1 }}
       >
-        <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+        {/* Avatar */}
+        <LinearGradient
+          colors={[colors.primary, colors.primary + 'CC']}
+          style={styles.avatar}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+        >
           <Text style={styles.avatarText}>{initial}</Text>
-        </View>
-        <View style={styles.profileInfo}>
-          <Text style={[styles.greeting, { color: colors.mutedForeground }]}>
+        </LinearGradient>
+
+        <View style={styles.heroInfo}>
+          <Text style={[styles.heroGreeting, { color: colors.mutedForeground }]}>
             {t('hello')} 👋
           </Text>
-          <Text style={[styles.profileName, { color: colors.foreground }]}>
+          <Text style={[styles.heroName, { color: colors.foreground }]}>
             {profile?.name ?? t('noNameSet')}
           </Text>
           {profile && (
-            <Text style={[styles.ageRow, { color: colors.mutedForeground }]}>
-              {t('age')}{' '}
-              <Text style={{ color: colors.primary, fontWeight: '700' }}>{age}</Text>{' '}
-              {t('years')}
-            </Text>
+            <View style={styles.ageBadge}>
+              <Feather name="user" size={11} color={colors.primary} />
+              <Text style={[styles.ageTxt, { color: colors.primary }]}>
+                {t('age')} {age} {t('years')}
+              </Text>
+            </View>
           )}
         </View>
       </LinearGradient>
 
-      {/* ── Goal ─────────────────────────────────────── */}
+      {/* ── Goal ──────────────────────────────────────── */}
       {profile?.goal ? (
         <View style={[styles.goalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.goalHead}>
-            <View style={[styles.goalIconWrap, { backgroundColor: colors.accent + '1A' }]}>
-              <Feather name="star" size={14} color={colors.accent} />
-            </View>
-            <Text style={[styles.goalHeadText, { color: colors.mutedForeground }]}>
+            <LinearGradient
+              colors={[colors.accent + '30', colors.accent + '10']}
+              style={styles.goalIconBg}
+            >
+              <Feather name="star" size={13} color={colors.accent} />
+            </LinearGradient>
+            <Text style={[styles.goalLabel, { color: colors.mutedForeground }]}>
               {t('yourGoalLabel').toUpperCase()}
             </Text>
           </View>
-          <Text style={[styles.goalText, { color: colors.foreground }]}>"{profile.goal}"</Text>
+          <Text style={[styles.goalText, { color: colors.foreground }]}>
+            "{profile.goal}"
+          </Text>
         </View>
       ) : null}
 
-      {/* ── Stats chips ─────────────────────────────── */}
-      <View style={styles.chips}>
-        <View style={[styles.chip, { backgroundColor: colors.taskColor + '18', borderColor: colors.taskColor + '35' }]}>
-          <Feather name="briefcase" size={14} color={colors.taskColor} />
-          <Text style={[styles.chipTxt, { color: colors.taskColor }]}>
-            {Math.floor(workMins / 60)}h {workMins % 60}m work
+      {/* ── Stats row ─────────────────────────────────── */}
+      <View style={styles.statsRow}>
+        <LinearGradient
+          colors={[colors.taskColor + '20', colors.taskColor + '08']}
+          style={[styles.statChip, { borderColor: colors.taskColor + '40' }]}
+        >
+          <Feather name="briefcase" size={15} color={colors.taskColor} />
+          <Text style={[styles.statTxt, { color: colors.taskColor }]}>
+            {Math.floor(workMins / 60)}h {workMins % 60}m
           </Text>
-        </View>
-        <View style={[styles.chip, { backgroundColor: colors.breakColor + '18', borderColor: colors.breakColor + '35' }]}>
-          <Feather name="coffee" size={14} color={colors.breakColor} />
-          <Text style={[styles.chipTxt, { color: colors.breakColor }]}>
-            {Math.floor(breakMins / 60)}h {breakMins % 60}m break
+          <Text style={[styles.statSub, { color: colors.taskColor + 'AA' }]}>work</Text>
+        </LinearGradient>
+        <LinearGradient
+          colors={[colors.breakColor + '20', colors.breakColor + '08']}
+          style={[styles.statChip, { borderColor: colors.breakColor + '40' }]}
+        >
+          <Feather name="coffee" size={15} color={colors.breakColor} />
+          <Text style={[styles.statTxt, { color: colors.breakColor }]}>
+            {Math.floor(breakMins / 60)}h {breakMins % 60}m
           </Text>
-        </View>
+          <Text style={[styles.statSub, { color: colors.breakColor + 'AA' }]}>break</Text>
+        </LinearGradient>
       </View>
 
-      {/* ── Birthday countdown ───────────────────────── */}
+      {/* ── Birthday countdown ────────────────────────── */}
       {cd && (
-        <View style={[styles.countCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.countHead}>
-            <Feather name="gift" size={16} color={colors.accent} />
-            <Text style={[styles.countTitle, { color: colors.foreground }]}>{t('birthdayIn')}</Text>
+        <View style={[styles.cdCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.cdHead}>
+            <View style={[styles.cdIconWrap, { backgroundColor: colors.accent + '20' }]}>
+              <Feather name="gift" size={14} color={colors.accent} />
+            </View>
+            <Text style={[styles.cdTitle, { color: colors.foreground }]}>{t('birthdayIn')}</Text>
           </View>
-          <View style={styles.countRow}>
+
+          <View style={styles.cdRow}>
             <Unit value={cd.months} label={t('months')} accent={colors.primary} textColor={colors.mutedForeground} bg={colors.primary + '18'} />
-            <Text style={[styles.dot, { color: colors.border }]}>·</Text>
+            <View style={[styles.cdSep, { backgroundColor: colors.border }]} />
             <Unit value={cd.days} label={t('days')} accent={colors.primary} textColor={colors.mutedForeground} bg={colors.primary + '18'} />
-            <Text style={[styles.dot, { color: colors.border }]}>·</Text>
-            <Unit value={cd.hours} label={t('hours')} accent={colors.primary} textColor={colors.mutedForeground} bg={colors.primary + '18'} />
-            <Text style={[styles.dot, { color: colors.border }]}>·</Text>
+            <View style={[styles.cdSep, { backgroundColor: colors.border }]} />
+            <Unit value={cd.hours} label={t('hours')} accent={colors.accent} textColor={colors.mutedForeground} bg={colors.accent + '18'} />
+            <View style={[styles.cdSep, { backgroundColor: colors.border }]} />
             <Unit value={cd.minutes} label={t('minutes')} accent={colors.accent} textColor={colors.mutedForeground} bg={colors.accent + '18'} />
-            <Text style={[styles.dot, { color: colors.border }]}>·</Text>
-            <Unit value={cd.seconds} label={t('seconds')} accent={colors.accent} textColor={colors.mutedForeground} bg={colors.accent + '18'} />
           </View>
         </View>
       )}
 
-      {/* ── Today's plan ─────────────────────────────── */}
+      {/* ── Today's plan ──────────────────────────────── */}
       <View style={styles.planHeader}>
-        <Text style={[styles.planHeadText, { color: colors.mutedForeground }]}>TODAY'S PLAN</Text>
-        <Text style={[styles.planCount, { color: colors.primary }]}>{scheduledTasks.length} tasks</Text>
+        <Text style={[styles.planTitle, { color: colors.mutedForeground }]}>TODAY'S PLAN</Text>
+        <View style={[styles.planCountBadge, { backgroundColor: colors.primary + '18' }]}>
+          <Text style={[styles.planCountTxt, { color: colors.primary }]}>
+            {scheduledTasks.length} tasks
+          </Text>
+        </View>
       </View>
 
       <View style={[styles.planList, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -196,7 +227,9 @@ export default function HomeScreen() {
           <View key={task.id}>
             {i > 0 && <View style={[styles.planDivider, { backgroundColor: colors.border }]} />}
             <View style={styles.planRow}>
-              <View style={[styles.planDot, { backgroundColor: task.isBreak ? colors.breakColor : colors.taskColor }]} />
+              <View style={[styles.planAccent, {
+                backgroundColor: task.isBreak ? colors.breakColor : colors.taskColor,
+              }]} />
               <Text style={[styles.planTime, { color: colors.mutedForeground }]}>
                 {toTime(task.startMinutes)}
               </Text>
@@ -214,7 +247,7 @@ export default function HomeScreen() {
         {scheduledTasks.length > 6 && (
           <View style={[styles.planMore, { borderTopColor: colors.border }]}>
             <Text style={[styles.planMoreTxt, { color: colors.mutedForeground }]}>
-              +{scheduledTasks.length - 6} more
+              +{scheduledTasks.length - 6} more tasks
             </Text>
           </View>
         )}
@@ -225,83 +258,96 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { paddingHorizontal: 20, gap: 14 },
+  scroll: { paddingHorizontal: 18, gap: 14 },
 
-  // Profile
-  profileCard: {
+  // Hero
+  heroCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 20,
+    borderRadius: 24,
     borderWidth: 1,
-    padding: 18,
+    padding: 20,
     gap: 16,
   },
   avatar: {
-    width: 66,
-    height: 66,
+    width: 64,
+    height: 64,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontSize: 30, fontWeight: '800', color: '#fff' },
-  profileInfo: { flex: 1, gap: 3 },
-  greeting: { fontSize: 13, fontWeight: '500' },
-  profileName: { fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
-  ageRow: { fontSize: 13, marginTop: 2 },
+  avatarText: { fontSize: 28, fontWeight: '800', color: '#fff' },
+  heroInfo: { flex: 1, gap: 4 },
+  heroGreeting: { fontSize: 13, fontWeight: '500' },
+  heroName: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
+  ageBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  ageTxt: { fontSize: 12, fontWeight: '700' },
 
   // Goal
-  goalCard: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 10 },
+  goalCard: { borderRadius: 18, borderWidth: 1, padding: 16, gap: 10 },
   goalHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  goalIconWrap: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  goalHeadText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
-  goalText: { fontSize: 16, fontWeight: '600', fontStyle: 'italic', lineHeight: 24 },
+  goalIconBg: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  goalLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
+  goalText: { fontSize: 15, fontWeight: '600', fontStyle: 'italic', lineHeight: 22 },
 
-  // Chips
-  chips: { flexDirection: 'row', gap: 10 },
-  chip: {
+  // Stats
+  statsRow: { flexDirection: 'row', gap: 12 },
+  statChip: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    padding: 12,
-    borderRadius: 12,
+    gap: 7,
+    padding: 14,
+    borderRadius: 16,
     borderWidth: 1,
   },
-  chipTxt: { fontSize: 12, fontWeight: '600' },
+  statTxt: { fontSize: 15, fontWeight: '800' },
+  statSub: { fontSize: 11, fontWeight: '600' },
 
   // Countdown
-  countCard: { borderRadius: 20, borderWidth: 1, padding: 20, gap: 18 },
-  countHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  countTitle: { fontSize: 16, fontWeight: '700' },
-  countRow: {
+  cdCard: { borderRadius: 20, borderWidth: 1, padding: 18, gap: 16 },
+  cdHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  cdIconWrap: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  cdTitle: { fontSize: 15, fontWeight: '700' },
+  cdRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
   },
-  unit: { alignItems: 'center', gap: 5 },
+  unit: { flex: 1, alignItems: 'center', gap: 6 },
   unitBox: {
-    width: 48,
-    height: 52,
-    borderRadius: 12,
+    width: '90%',
+    aspectRatio: 1,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  unitValue: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5 },
-  unitLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 0.3, textTransform: 'uppercase' },
-  dot: { fontSize: 20, fontWeight: '700', marginBottom: 20 },
+  unitValue: { fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
+  unitLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  cdSep: { width: 1, height: 36, borderRadius: 1 },
 
-  // Plan list
-  planHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  planHeadText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
-  planCount: { fontSize: 12, fontWeight: '600' },
-  planList: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
-  planRow: { flexDirection: 'row', alignItems: 'center', padding: 13, gap: 10 },
-  planDivider: { height: 1, marginHorizontal: 13 },
-  planDot: { width: 9, height: 9, borderRadius: 5 },
-  planTime: { fontSize: 12, fontWeight: '500', width: 66 },
+  // Plan
+  planHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  planTitle: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
+  planCountBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 20 },
+  planCountTxt: { fontSize: 11, fontWeight: '700' },
+  planList: { borderRadius: 18, borderWidth: 1, overflow: 'hidden' },
+  planRow: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
+  planAccent: { width: 3, height: 32, borderRadius: 2 },
+  planDivider: { height: 1, marginHorizontal: 12 },
+  planTime: { fontSize: 12, fontWeight: '500', width: 68 },
   planName: { flex: 1, fontSize: 14, fontWeight: '600' },
-  planDur: { fontSize: 12 },
+  planDur: { fontSize: 12, fontWeight: '500' },
   planMore: { padding: 12, borderTopWidth: 1, alignItems: 'center' },
   planMoreTxt: { fontSize: 12, fontWeight: '500' },
 });

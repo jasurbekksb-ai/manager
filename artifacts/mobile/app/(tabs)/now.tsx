@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -39,7 +39,7 @@ function ProgressRing({
       <Defs>
         <SvgGradient id="ring" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor={color} stopOpacity="1" />
-          <Stop offset="1" stopColor={color} stopOpacity="0.5" />
+          <Stop offset="1" stopColor={color} stopOpacity="0.4" />
         </SvgGradient>
       </Defs>
       <Circle cx={cx} cy={cx} r={r} stroke={trackColor} strokeWidth={stroke} fill="none" />
@@ -63,13 +63,16 @@ function ProgressRing({
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function pad(n: number) { return String(n).padStart(2, '0'); }
+
 function toHHMM(totalSec: number) {
   const s = Math.max(0, totalSec);
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
-  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+  if (h > 0) return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+  return `${pad(m)}:${pad(sec)}`;
 }
+
 function timeLabel(mins: number) {
   const m = ((mins % 1440) + 1440) % 1440;
   const h = Math.floor(m / 60);
@@ -143,6 +146,7 @@ export default function NowScreen() {
     setAlarmState(null);
   }, [alarmState, scheduledTasks, addTimeOverride]);
 
+  // Finish early: remove remaining minutes from task, give to next break
   const handleFinishEarly = useCallback(() => {
     if (!currentTask || remainSec <= 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -161,7 +165,7 @@ export default function NowScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }, [currentTask, scheduledTasks, addTimeOverride]);
 
-  // Clock display
+  // Clock
   const h = now.getHours();
   const m = now.getMinutes();
   const s = now.getSeconds();
@@ -169,43 +173,45 @@ export default function NowScreen() {
   const dh = h % 12 === 0 ? 12 : h % 12;
 
   const accent = currentTask?.isBreak ? colors.breakColor : colors.primary;
-  const ringTrack = colors.border;
 
-  const RING = 200;
+  const RING = 196;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 90 },
+          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 96 },
         ]}
         showsVerticalScrollIndicator={false}
       >
         {/* ── Clock ─────────────────────────────────────── */}
         <View style={styles.clockBlock}>
-          <Text style={[styles.clockMain, { color: colors.foreground }]}>
-            {pad(dh)}:{pad(m)}
-          </Text>
-          <View style={styles.clockSub}>
-            <Text style={[styles.clockSec, { color: colors.mutedForeground }]}>:{pad(s)}</Text>
-            <View style={[styles.ampmBadge, { backgroundColor: accent + '1A' }]}>
-              <Text style={[styles.ampmText, { color: accent }]}>{ap}</Text>
+          <View style={styles.clockRow}>
+            <Text style={[styles.clockMain, { color: colors.foreground }]}>
+              {pad(dh)}:{pad(m)}
+            </Text>
+            <View style={styles.clockRight}>
+              <View style={[styles.ampmBadge, { backgroundColor: accent + '22' }]}>
+                <Text style={[styles.ampmText, { color: accent }]}>{ap}</Text>
+              </View>
+              <Text style={[styles.clockSec, { color: colors.mutedForeground }]}>:{pad(s)}</Text>
             </View>
           </View>
         </View>
 
-        {/* ── Current Task Ring ─────────────────────────── */}
+        {/* ── Current Task ──────────────────────────────── */}
         {currentTask ? (
           <View style={styles.taskSection}>
-            {/* Ring + countdown */}
+
+            {/* Ring with countdown inside */}
             <View style={styles.ringWrap}>
               <ProgressRing
                 progress={progress}
                 size={RING}
-                stroke={12}
+                stroke={14}
                 color={accent}
-                trackColor={ringTrack}
+                trackColor={colors.border}
               />
               <View style={styles.ringInner}>
                 <Text style={[styles.ringTime, { color: accent }]}>{toHHMM(remainSec)}</Text>
@@ -214,17 +220,17 @@ export default function NowScreen() {
             </View>
 
             {/* Task card */}
-            <View
-              style={[
-                styles.taskCard,
-                { backgroundColor: colors.card, borderColor: accent + '50' },
-              ]}
+            <LinearGradient
+              colors={[accent + '18', colors.card]}
+              style={[styles.taskCard, { borderColor: accent + '40' }]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
             >
               <View style={[styles.taskBar, { backgroundColor: accent }]} />
               <View style={styles.taskBody}>
-                <View style={styles.taskHeader}>
-                  <View style={[styles.taskBadge, { backgroundColor: accent + '1A' }]}>
-                    <Text style={[styles.taskBadgeText, { color: accent }]}>
+                <View style={styles.taskMeta}>
+                  <View style={[styles.taskBadge, { backgroundColor: accent + '22' }]}>
+                    <Text style={[styles.taskBadgeTxt, { color: accent }]}>
                       {currentTask.isBreak ? t('breakLabel') : t('taskLabel')}
                     </Text>
                   </View>
@@ -232,50 +238,62 @@ export default function NowScreen() {
                     {timeLabel(currentTask.startMinutes)} – {timeLabel(currentTask.endMinutes)}
                   </Text>
                 </View>
-                <Text style={[styles.taskName, { color: colors.foreground }]}>{currentTask.name}</Text>
+                <Text style={[styles.taskName, { color: colors.foreground }]}>
+                  {currentTask.name}
+                </Text>
                 {currentTask.description ? (
                   <Text style={[styles.taskDesc, { color: colors.mutedForeground }]}>
                     {currentTask.description}
                   </Text>
                 ) : null}
               </View>
-            </View>
+            </LinearGradient>
 
-            {/* Actions */}
-            <View style={styles.actions}>
-              <TouchableOpacity
-                style={[styles.actionBtn, { backgroundColor: colors.muted }]}
-                onPress={handleFinishEarly}
-              >
-                <Feather name="zap" size={16} color={colors.mutedForeground} />
-                <Text style={[styles.actionTxt, { color: colors.mutedForeground }]}>{t('finishEarly')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.actionBtn, { backgroundColor: accent }]}
-                onPress={() => {
-                  firedRef.current.add(currentTask.id);
-                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                }}
-              >
-                <Feather name="check-circle" size={16} color="#fff" />
-                <Text style={[styles.actionTxt, { color: '#fff' }]}>{t('finishNow')}</Text>
-              </TouchableOpacity>
-            </View>
+            {/* Primary action: Done */}
             <TouchableOpacity
-              style={[styles.moreBtn, { borderColor: colors.border }]}
-              onPress={() => handleMoreTime(15)}
+              style={[styles.doneBtn, { backgroundColor: accent }]}
+              onPress={handleFinishEarly}
+              activeOpacity={0.82}
             >
-              <Feather name="clock" size={14} color={colors.mutedForeground} />
-              <Text style={[styles.moreTxt, { color: colors.mutedForeground }]}>
-                +15 min — {t('needMoreTime')}
+              <Feather name="check-circle" size={20} color={colors.primaryForeground} />
+              <Text style={[styles.doneTxt, { color: colors.primaryForeground }]}>
+                {t('finishNow')}
               </Text>
             </TouchableOpacity>
+
+            {/* Secondary actions row */}
+            <View style={styles.secondaryRow}>
+              <TouchableOpacity
+                style={[styles.secBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => handleMoreTime(15)}
+              >
+                <Feather name="clock" size={15} color={colors.mutedForeground} />
+                <Text style={[styles.secTxt, { color: colors.mutedForeground }]}>+15 min</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.secBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => handleMoreTime(30)}
+              >
+                <Feather name="clock" size={15} color={colors.mutedForeground} />
+                <Text style={[styles.secTxt, { color: colors.mutedForeground }]}>+30 min</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.secBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={handleFinishEarly}
+              >
+                <Feather name="zap" size={15} color={colors.mutedForeground} />
+                <Text style={[styles.secTxt, { color: colors.mutedForeground }]}>{t('finishEarly')}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         ) : (
           <View style={styles.emptyBlock}>
-            <View style={[styles.emptyIcon, { backgroundColor: colors.muted }]}>
-              <Feather name="moon" size={40} color={colors.mutedForeground} />
-            </View>
+            <LinearGradient
+              colors={[colors.primary + '20', colors.primary + '08']}
+              style={styles.emptyIcon}
+            >
+              <Feather name="moon" size={42} color={colors.primary} />
+            </LinearGradient>
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>{t('nothingNow')}</Text>
             <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>{t('restTime')}</Text>
           </View>
@@ -284,7 +302,9 @@ export default function NowScreen() {
         {/* ── Next Task ─────────────────────────────────── */}
         {nextTask && (
           <View style={[styles.nextCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.nextDot, { backgroundColor: nextTask.isBreak ? colors.breakColor : colors.primary }]} />
+            <View style={[styles.nextStripe, {
+              backgroundColor: nextTask.isBreak ? colors.breakColor : colors.primary,
+            }]} />
             <View style={styles.nextBody}>
               <Text style={[styles.nextLabel, { color: colors.mutedForeground }]}>{t('nextUp')}</Text>
               <Text style={[styles.nextName, { color: colors.foreground }]}>{nextTask.name}</Text>
@@ -308,90 +328,96 @@ export default function NowScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { paddingHorizontal: 20, gap: 18 },
+  scroll: { paddingHorizontal: 20, gap: 16 },
 
   // Clock
-  clockBlock: { alignItems: 'center', paddingVertical: 12, gap: 4 },
-  clockMain: { fontSize: 76, fontWeight: '800', letterSpacing: -3 },
-  clockSub: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: -4 },
-  clockSec: { fontSize: 26, fontWeight: '300', letterSpacing: -0.5 },
-  ampmBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  ampmText: { fontSize: 15, fontWeight: '700' },
+  clockBlock: { alignItems: 'center', paddingVertical: 8 },
+  clockRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  clockMain: { fontSize: 72, fontWeight: '800', letterSpacing: -3 },
+  clockRight: { alignItems: 'flex-start', gap: 6 },
+  ampmBadge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
+  ampmText: { fontSize: 14, fontWeight: '800' },
+  clockSec: { fontSize: 22, fontWeight: '300', letterSpacing: -0.5 },
 
   // Task section
   taskSection: { gap: 14, alignItems: 'center' },
+
   ringWrap: {
-    width: 200,
-    height: 200,
+    width: 196,
+    height: 196,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ringInner: { position: 'absolute', alignItems: 'center', gap: 2 },
-  ringTime: { fontSize: 30, fontWeight: '800', letterSpacing: -1 },
-  ringLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+  ringInner: { position: 'absolute', alignItems: 'center', gap: 3 },
+  ringTime: { fontSize: 28, fontWeight: '900', letterSpacing: -1 },
+  ringLabel: { fontSize: 10, fontWeight: '600', letterSpacing: 0.3 },
 
   taskCard: {
     width: '100%',
     flexDirection: 'row',
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1.5,
     overflow: 'hidden',
   },
   taskBar: { width: 5 },
-  taskBody: { flex: 1, padding: 16, gap: 6 },
-  taskHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  taskBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  taskBadgeText: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
-  taskRange: { fontSize: 12 },
-  taskName: { fontSize: 20, fontWeight: '700' },
-  taskDesc: { fontSize: 13, lineHeight: 18 },
+  taskBody: { flex: 1, padding: 16, gap: 7 },
+  taskMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  taskBadge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 7 },
+  taskBadgeTxt: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  taskRange: { fontSize: 12, fontWeight: '500' },
+  taskName: { fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
+  taskDesc: { fontSize: 13, lineHeight: 19 },
 
-  actions: { flexDirection: 'row', gap: 12, width: '100%' },
-  actionBtn: {
+  // Primary done button
+  doneBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 16,
+    borderRadius: 18,
+  },
+  doneTxt: { fontSize: 16, fontWeight: '800' },
+
+  // Secondary row
+  secondaryRow: { flexDirection: 'row', gap: 10, width: '100%' },
+  secBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
+    gap: 5,
+    paddingVertical: 12,
     borderRadius: 14,
-    gap: 7,
-  },
-  actionTxt: { fontSize: 14, fontWeight: '600' },
-  moreBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingVertical: 11,
-    paddingHorizontal: 20,
-    borderRadius: 12,
     borderWidth: 1,
   },
-  moreTxt: { fontSize: 13 },
+  secTxt: { fontSize: 12, fontWeight: '600' },
 
   // Empty
-  emptyBlock: { alignItems: 'center', paddingVertical: 48, gap: 16 },
+  emptyBlock: { alignItems: 'center', paddingVertical: 56, gap: 16 },
   emptyIcon: {
-    width: 100,
-    height: 100,
-    borderRadius: 32,
+    width: 108,
+    height: 108,
+    borderRadius: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyTitle: { fontSize: 22, fontWeight: '700' },
-  emptySub: { fontSize: 15 },
+  emptyTitle: { fontSize: 22, fontWeight: '800' },
+  emptySub: { fontSize: 14, fontWeight: '500' },
 
   // Next
   nextCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    gap: 12,
+    overflow: 'hidden',
+    gap: 14,
   },
-  nextDot: { width: 10, height: 10, borderRadius: 5 },
-  nextBody: { flex: 1 },
-  nextLabel: { fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
-  nextName: { fontSize: 15, fontWeight: '600', marginTop: 2 },
-  nextTime: { fontSize: 14, fontWeight: '700' },
+  nextStripe: { width: 4, alignSelf: 'stretch' },
+  nextBody: { flex: 1, paddingVertical: 14 },
+  nextLabel: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  nextName: { fontSize: 15, fontWeight: '700', marginTop: 2 },
+  nextTime: { fontSize: 14, fontWeight: '800', paddingRight: 16 },
 });

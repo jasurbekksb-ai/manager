@@ -1,0 +1,195 @@
+J
+Salom 👋
+Jasurbek
+Yosh 20 yosh
+MAQSADINGIZ
+"O'zimning eng yaxshi versiyam bo'laman."
+19h 0m work
+5h 0m break
+Tug'ilgan kungacha
+05
+oy
+·
+17
+kun
+·
+11
+soat
+·
+53
+daq
+·
+27
+son
+TODAY'S PLAN
+14 tasks
+6:00 AM
+Wake Up & Freshen Up
+1h
+7:00 AM
+Breakfast
+30m
+7:30 AM
+Morning Workout
+45m
+8:15 AM
+Work / Study
+2h
+10:15 AM
+Short Break
+15m
+10:30 AM
+Work / Study
+2h
++8 more
+12:06
+:32
+PM
+23:28
+qoldi
+VAZIFA
+10:30 AM – 12:30 PM
+Work / Study
+Continue your productive work
+Keyingisi
+Lunch
+12:30 PM
+Kun boshlanadi
+06
+:
+00
+Jami: 24h   (24h)
+VAZIFA
+6:00 AM – 7:00 AM
+Wake Up & Freshen Up
+Brush teeth, wash face, make your bed
+1h
+DAM OLISH
+7:00 AM – 7:30 AM
+Breakfast
+Have a nutritious breakfast
+30m
+VAZIFA
+7:30 AM – 8:15 AM
+Morning Workout
+Exercise or stretching session
+45m
+VAZIFA
+8:15 AM – 10:15 AM
+Work / Study
+Deep focus session — eliminate distractions
+2h
+DAM OLISH
+10:15 AM – 10:30 AM
+Short Break
+Rest your eyes, stretch, hydrate
+15m
+VAZIFA
+10:30 AM – 12:30 PM
+Work / Study
+Continue your productive work
+2h
+DAM OLISH
+12:30 PM – 1:30 PM
+Lunch
+Have lunch, step away from screens
+1h
+VAZIFA
+1:30 PM – 3:00 PM
+Afternoon Work
+Wrap up tasks for the day
+1h 30m
+DAM OLISH
+3:00 PM – 3:15 PM
+Break
+Short walk or light rest
+15m
+VAZIFA
+3:15 PM – 4:00 PM
+Evening Activity
+Walk, hobby, or light sport
+45m
+DAM OLISH
+4:00 PM – 5:00 PM
+Dinner
+Enjoy dinner with family or friends
+1h
+DAM OLISH
+5:00 PM – 7:00 PM
+Personal Time
+Read, relax, or spend time with loved ones
+2h
+VAZIFA
+7:00 PM – 8:00 PM
+Wind Down
+Prepare for sleep — no screens
+1h
+VAZIFA
+8:00 PM – 6:00 AM
+Sleep
+Rest and recover for tomorrow
+10h
+Sozlamalar
+SIGNAL TOVUSHI
+KO'RINISH
+TIL
+HISOB
+DayFlow v1.0  ·  Plan your 24 hours
+Bosh sahifa
+Hozir
+Reja
+Sozlamalar
+2
+
+
+Log 1 of 2
+
+Uncaught Error
+Appearance.default.setColorScheme is not a function
+Source
+ 
+ 216 |
+     setTheme(theme) {
+ 
+ 217 |
+       update({ theme })
+;
+>
+ 218 |
+       
+Appearance
+.
+setColorScheme(theme 
+===
+ 
+'auto'
+ 
+?
+ 
+null
+ 
+:
+ theme)
+;
+ 
+     |
+                  
+^
+ 
+ 219 |
+     }
+,
+ 
+ 220 |
+ 
+ 221 |
+     setAlarmSound(alarmSound) { update({ alarmSound })
+;
+ }
+,
+Call Stack
+setTheme
+context/AppContext.tsx:218:18
+TouchableOpacity.props.onPress
+app/(tabs)/settings.tsx:44:56
+See 9 more frames

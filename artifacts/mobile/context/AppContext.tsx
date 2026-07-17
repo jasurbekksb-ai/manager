@@ -155,7 +155,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setState((prev) => ({ ...prev, ...saved }));
           // Apply theme
           const theme = saved.theme ?? 'auto';
-          Appearance.setColorScheme(theme === 'auto' ? null : theme);
+          if (typeof Appearance.setColorScheme === 'function') {
+            Appearance.setColorScheme(theme === 'auto' ? null : theme);
+          }
         }
       } catch (e) {
         // ignore
@@ -215,7 +217,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     setTheme(theme) {
       update({ theme });
-      Appearance.setColorScheme(theme === 'auto' ? null : theme);
+      if (typeof Appearance.setColorScheme === 'function') {
+        Appearance.setColorScheme(theme === 'auto' ? null : theme);
+      }
     },
 
     setAlarmSound(alarmSound) { update({ alarmSound }); },
