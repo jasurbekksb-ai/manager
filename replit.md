@@ -1,6 +1,6 @@
-# [Project name]
+# DayFlow – Daily Planner
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A beautiful 24-hour daily planning Android/iOS app with smart alarms, birthday countdown, multilingual support, and an elegant dark-navy UI.
 
 ## Run & Operate
 
